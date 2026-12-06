@@ -1,0 +1,423 @@
+\documentclass[10pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{paperwidth=7.5in,paperheight=10in}
+
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+
+\graphicspath{{figures/}}
+
+% Clean modern academic portrait theme
+\definecolor{NavyDark}{HTML}{0F172A}
+\definecolor{AccentBlue}{HTML}{2563EB}
+\definecolor{AccentTeal}{HTML}{0D9488}
+\definecolor{SoftBg}{HTML}{F8FAFC}
+\definecolor{CardBorder}{HTML}{CBD5E1}
+\definecolor{SlateText}{HTML}{334155}
+
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{background canvas}{bg=SoftBg}
+\setbeamercolor{normal text}{fg=NavyDark}
+\setbeamercolor{frametitle}{fg=white,bg=NavyDark}
+\setbeamercolor{block title}{fg=white,bg=AccentBlue}
+\setbeamercolor{block body}{fg=NavyDark,bg=white}
+\setbeamercolor{block title example}{fg=white,bg=AccentTeal}
+\setbeamercolor{block body example}{fg=NavyDark,bg=white}
+\setbeamercolor{itemize item}{fg=AccentBlue}
+
+\setbeamertemplate{frametitle}{
+  \nointerlineskip
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.62in,dp=0.14in,leftskip=0.32in,rightskip=0.32in]{frametitle}
+    \usebeamerfont{frametitle}\textbf{\insertframetitle}\par
+    \ifx\insertframesubtitle\@empty\else
+      {\scriptsize\color{blue!15}\insertframesubtitle}
+    \fi
+  \end{beamercolorbox}
+}
+
+\setbeamertemplate{footline}{
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.28in,dp=0.08in,leftskip=0.32in,rightskip=0.32in]{footline}
+    \color{SlateText}\scriptsize
+    Robo PID Studio \hfill Sarthak Agnihotri, Akshat Shukla, Pritee Gupta \hfill Slide \insertframenumber{} / \inserttotalframenumber
+  \end{beamercolorbox}
+}
+
+\title{Robo PID Studio: Interactive Robotics Control \& 3D Humanoid Simulation}
+\author{Sarthak Agnihotri, Akshat Shukla, and Pritee Gupta}
+\date{December 2026}
+
+\begin{document}
+
+% ======================================================================
+% SLIDE 1: TITLE, MOTIVATION & OVERVIEW
+% ======================================================================
+\begin{frame}[plain,t]
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[NavyDark] (current page.north west) rectangle ([yshift=-2.25in]current page.north east);
+  \fill[AccentTeal] ([yshift=-2.25in]current page.north west) rectangle ([yshift=-2.31in]current page.north east);
+\end{tikzpicture}
+
+\vspace*{0.20in}
+{\color{blue!25}\scriptsize\textbf{PROJECT OVERVIEW PRESENTATION}} \\[0.10in]
+{\color{white}\LARGE\bfseries Robo PID Studio: Interactive 2-DOF \& Spine-Centered 3-DOF Humanoid Arm Simulator} \\[0.16in]
+{\color{blue!15}\normalsize\textbf{Sarthak Agnihotri, Akshat Shukla, and Pritee Gupta}} \\[0.06in]
+{\color{gray!40}\footnotesize Python 3.14 \textbullet{} Object-Oriented Kinematics \& Dynamics \textbullet{} Streamlit \textbullet{} Three.js Reachy~2 CAD}
+
+\vspace*{0.50in}
+
+\begin{block}{Why Naive Simulators Fall Short}
+\small
+\begin{itemize}
+  \item \textbf{Missing Vertical Gravity:} Planar joint equations ignore shoulder/elbow gravity loads, hiding steady-state sag and integral windup.
+  \item \textbf{Textbook PID Flaws:} Differentiating raw error causes derivative kick on jumps and severe torque chatter under encoder noise.
+  \item \textbf{Static Presets Only:} Canned step loops limit real path authoring; Plotly 3D redraws lock camera orbiting during animation.
+\end{itemize}
+\end{block}
+
+\vspace{0.10in}
+
+\begin{exampleblock}{Core Platform Capabilities}
+\small
+\begin{itemize}
+  \item \textbf{Spine-Centered 3-DOF \& 2-DOF Kinematics:} Analytical IK/FK with lateral shoulder offset $d_{\mathrm{sh}}$, angle unwrapping, joint limits, floor clearance ($z \ge 0$), and singularity checks.
+  \item \textbf{Coupled Dynamics \& Filtered PID:} Configuration-dependent inertia, Lagrangian gravity, anti-windup, derivative LPF, gravity feedforward, and pole-placement auto-tuning.
+  \item \textbf{User-Defined Paths \& 60 FPS WebGL:} Reachy~2 CAD model (\texttt{Reachy2Arm.glb}) with click-to-place 3D keyframes and uninterrupted live cameras.
+\end{itemize}
+\end{exampleblock}
+
+\vspace{0.14in}
+
+\begin{center}
+\begin{tikzpicture}[
+  stepbox/.style={draw=AccentBlue!75, fill=white, rounded corners=4pt, align=center, font=\scriptsize\bfseries, minimum width=1.34in, minimum height=0.58in},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, AccentTeal}
+]
+  \node[stepbox] (s1) {1. User 3D\\Keyframes ($K_i$)};
+  \node[stepbox, right=0.20in of s1] (s2) {2. Analytical IK\\\& Profile Plan};
+  \node[stepbox, right=0.20in of s2] (s3) {3. Coupled PID\\Dynamics ($\Delta t=2$ms)};
+  \node[stepbox, right=0.20in of s3] (s4) {4. 60 FPS Reachy~2\\WebGL + Plots};
+  \draw[arr] (s1) -- (s2);
+  \draw[arr] (s2) -- (s3);
+  \draw[arr] (s3) -- (s4);
+\end{tikzpicture}
+\end{center}
+\end{frame}
+
+% ======================================================================
+% SLIDE 2: SYSTEM ARCHITECTURE & OOP DESIGN
+% ======================================================================
+\begin{frame}{System Architecture \& Object-Oriented Design}{Modular Separation of Kinematics, Dynamics, Motion Planning, and Rendering}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=0.42in and 0.42in,
+  mod/.style={draw=NavyDark!70, rounded corners=4pt, fill=white, align=center, font=\scriptsize, minimum width=1.85in, minimum height=0.64in, line width=0.8pt},
+  ui/.style={draw=AccentTeal, rounded corners=4pt, fill=teal!6, align=center, font=\scriptsize, minimum width=1.95in, minimum height=0.64in, line width=1pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, NavyDark!75}
+]
+  \node[ui] (app) {\textbf{\texttt{app3dof.py}}\\Streamlit Control Studio \& State};
+  \node[mod, below left=0.46in and -0.45in of app] (traj) {\textbf{\texttt{trajectory.py}}\\\texttt{TrajectoryGenerator}, Min-Jerk,\\Trapezoidal, Validation};
+  \node[mod, below right=0.46in and -0.45in of app] (pid) {\textbf{\texttt{pid\_controller.py}}\\\texttt{Controller} ABC, \texttt{ArmSimulator},\\Anti-Windup, Auto-Tune};
+  \node[mod, below=0.44in of traj] (kin) {\textbf{\texttt{kinematics.py}}\\\texttt{RobotArm} ABC, \texttt{Planar2DOFArm},\\\texttt{Articulated3DOFArm}};
+  \node[ui, below=0.44in of pid] (vis) {\textbf{\texttt{threejs\_viewer.py} \& \texttt{visuals.py}}\\60 FPS Reachy~2 WebGL, Raycast,\\Plotly 2D \& PID Term Charts};
+
+  \draw[arr] (app) -- (traj);
+  \draw[arr] (app) -- (pid);
+  \draw[arr] (traj) -- (kin);
+  \draw[arr] (kin) -- (pid);
+  \draw[arr] (pid) -- (vis);
+  \draw[arr, dashed, AccentTeal, line width=1.1pt] (vis.east) to[out=0, in=0, looseness=1.15]
+    node[right, font=\scriptsize, align=left, xshift=1pt]{\textbf{Bidirectional}\\\texttt{v2} Keyframe\\Trigger} (app.east);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.12in}
+
+\begin{block}{Object-Oriented Class Hierarchy}
+\scriptsize
+\begin{center}
+\begin{tikzpicture}[
+  cls/.style={draw=AccentBlue!80, fill=blue!4, rounded corners=3pt, align=center, font=\scriptsize, minimum width=1.35in, minimum height=0.42in},
+  sub/.style={draw=NavyDark!65, fill=white, rounded corners=3pt, align=center, font=\scriptsize, minimum width=1.18in, minimum height=0.40in},
+  inh/.style={-{Triangle[open,length=2.2mm]}, thick, NavyDark!70}
+]
+  \node[cls] (rarm) {\textbf{\texttt{RobotArm (ABC)}}\\FK, IK, Limits, Floor};
+  \node[sub, below=0.38in of rarm, xshift=-0.72in] (arm2) {\texttt{Planar2DOFArm}\\2-Link XY};
+  \node[sub, below=0.38in of rarm, xshift=0.72in] (arm3) {\texttt{Articulated3DOFArm}\\Spine Yaw + $d_{\mathrm{sh}}$};
+  \draw[inh] (arm2.north) -- ++(0,0.16in) -| (rarm.south);
+  \draw[inh] (arm3.north) -- ++(0,0.16in) -| (rarm.south);
+
+  \node[cls, right=1.80in of rarm] (ctrl) {\textbf{\texttt{Controller (ABC)}}\\compute(), reset()};
+  \node[sub, below=0.38in of ctrl, xshift=-0.70in] (pidc) {\texttt{PIDController}\\LPF + Anti-Windup};
+  \node[sub, below=0.38in of ctrl, xshift=0.70in] (ffpid) {\texttt{FeedforwardPID}\\+ Gravity $\hat{\tau}_g$};
+  \draw[inh] (pidc.north) -- ++(0,0.16in) -| (ctrl.south);
+  \draw[inh] (ffpid.north) -- ++(0,0.16in) -| (ctrl.south);
+\end{tikzpicture}
+\end{center}
+\end{block}
+
+\vspace{0.06in}
+\begin{block}{Supporting Tooling}
+\scriptsize
+\textbf{\texttt{run.py} / \texttt{run.ps1}:} One-command dependency check, test runner, and Streamlit server launcher. \quad
+\textbf{\texttt{test\_robo\_pid.py}:} 13 automated \texttt{unittest} and headless Streamlit \texttt{AppTest} integration tests.
+\end{block}
+\end{frame}
+
+% ======================================================================
+% SLIDE 3: SPINE-CENTERED KINEMATICS & WORKSPACE
+% ======================================================================
+\begin{frame}{Spine-Centered 3-DOF Kinematics \& Constraints}{Exact Analytical IK with Lateral Shoulder Offset and Physical Guards}
+
+\begin{columns}[T]
+\begin{column}{0.47\textwidth}
+\begin{block}{Spine-Centered Geometry}
+\scriptsize
+The vertical waist axis stays bolted at $(0,0)$, while the right shoulder sits at lateral offset $d_{\mathrm{sh}}$:
+\[
+\mathbf{p}_{\mathrm{sh}}(\theta_0) =
+\begin{bmatrix} d_{\mathrm{sh}}\sin\theta_0 \\ -d_{\mathrm{sh}}\cos\theta_0 \\ h_0 \end{bmatrix}
+\]
+With radial arm projection $r_k$ ($k \in \{1,2\}$):
+\[
+\begin{aligned}
+x_k &= d_{\mathrm{sh}}\sin\theta_0 + r_k\cos\theta_0 \\
+y_k &= -d_{\mathrm{sh}}\cos\theta_0 + r_k\sin\theta_0
+\end{aligned}
+\]
+By orthogonality, $x^2 + y^2 = r_{\mathrm{arm}}^2 + d_{\mathrm{sh}}^2$:
+\[
+\theta_0 = \operatorname{atan2}(y, x) + \operatorname{atan2}(d_{\mathrm{sh}}, r_{\mathrm{arm}})
+\]
+\end{block}
+\end{column}
+
+\begin{column}{0.51\textwidth}
+\begin{center}
+\begin{tikzpicture}[scale=1.05]
+  \draw[->, gray] (-0.3,0) -- (2.9,0) node[right, font=\tiny]{$+X$};
+  \draw[->, gray] (0,-1.3) -- (0,1.5) node[above, font=\tiny]{$+Y$};
+  \draw[fill=red!12, draw=red!70, dashed] (0,0) circle (0.65cm);
+  \fill[NavyDark] (0,0) circle (2.2pt) node[above left, font=\tiny]{Spine $(0,0)$};
+  \coordinate (sh) at (0.35,-0.55);
+  \coordinate (el) at (1.55,0.15);
+  \coordinate (ee) at (2.45,1.05);
+  \draw[thick, dotted, AccentTeal] (0,0) -- node[left, font=\tiny]{$d_{\mathrm{sh}}$} (sh);
+  \draw[line width=2.2pt, AccentBlue] (sh) -- node[below right, font=\tiny]{$l_1$} (el);
+  \draw[line width=2.2pt, orange!90!black] (el) -- node[below right, font=\tiny]{$l_2$} (ee);
+  \fill[NavyDark] (sh) circle (2pt) node[below, font=\tiny]{Shoulder};
+  \fill[NavyDark] (el) circle (2pt);
+  \fill[AccentTeal] (ee) circle (2.4pt) node[right, font=\tiny]{$(x,y)$};
+  \draw[->, NavyDark] (0.55,0) arc (0:31:0.55) node[midway, right, font=\tiny]{$\theta_0$};
+\end{tikzpicture}
+\end{center}
+\begin{block}{Safety \& Continuity Guards}
+\scriptsize
+\begin{itemize}
+  \item \textbf{Unwrapping:} \texttt{shortest\_angular\_target} avoids $360^\circ$ seam spins while respecting joint stops.
+  \item \textbf{Floor \& Limits:} Checks $z_1, z_2 \ge 0$ and $\theta_j \in [\theta_{j,\min}, \theta_{j,\max}]$.
+  \item \textbf{Singularities:} Flags $r_{\mathrm{arm}} < 0.04\text{ m}$ or $|\sin\theta_2| < 0.06$.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.12in}
+\begin{center}
+  \includegraphics[width=0.98\textwidth]{fig_kinematics_workspace.pdf}
+\end{center}
+\end{frame}
+
+% ======================================================================
+% SLIDE 4: COUPLED DYNAMICS & DISCRETE PID CONTROL
+% ======================================================================
+\begin{frame}{Coupled Rigid-Body Dynamics \& Discrete PID Control}{Gravity Torques, Derivative Filtering, Anti-Windup, and Auto-Tuning}
+
+\begin{center}
+\begin{tikzpicture}[
+  blk/.style={draw=NavyDark!75, fill=white, rounded corners=3pt, align=center, font=\scriptsize, minimum height=0.48in, minimum width=1.08in},
+  sum/.style={draw=NavyDark!75, fill=white, circle, inner sep=1.5pt, font=\scriptsize},
+  arr/.style={-{Stealth[length=2mm]}, thick, NavyDark!80}
+]
+  \node[font=\scriptsize] (ref) {$q_{\mathrm{ref}}$};
+  \node[sum, right=0.28in of ref] (s1) {$+$};
+  \node[blk, right=0.30in of s1] (pid) {\textbf{PID + Anti-Windup}\\$K_p e + K_i I - K_d \dot{y}_f$};
+  \node[sum, right=0.28in of pid] (s2) {$+$};
+  \node[blk, right=0.28in of s2] (sat) {\textbf{Saturation}\\$[-\tau_{\max}, \tau_{\max}]$};
+  \node[blk, right=0.28in of sat] (plant) {\textbf{Coupled Arm}\\$J_{\mathrm{eff}}(\mathbf{q})\ddot{q} + b\dot{q} + \tau_g$};
+  \node[font=\scriptsize, right=0.22in of plant] (out) {$q$};
+
+  \node[blk, above=0.24in of s2, fill=purple!6, draw=purple!65] (ff) {Gravity FF $\hat{\tau}_g(\mathbf{q})$};
+  \node[blk, below=0.28in of sat, fill=orange!6, draw=orange!75] (lpf) {Encoder Noise $\eta$ + LPF ($\tau_f$)};
+
+  \draw[arr] (ref) -- (s1);
+  \draw[arr] (s1) -- node[above, font=\tiny]{$e$} (pid);
+  \draw[arr] (pid) -- (s2);
+  \draw[arr] (ff) -- (s2);
+  \draw[arr] (s2) -- (sat);
+  \draw[arr] (sat) -- node[above, font=\tiny]{$\tau$} (plant);
+  \draw[arr] (plant) -- (out);
+  \draw[arr] (plant.south) |- (lpf.east);
+  \draw[arr] (lpf.west) -| node[below left, font=\tiny]{$y$} (s1.south);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.08in}
+\begin{columns}[T]
+\begin{column}{0.49\textwidth}
+\begin{block}{Configuration-Dependent Physics}
+\scriptsize
+\begin{itemize}
+  \item \textbf{Waist Inertia:} $J_{\mathrm{eff},0} = J_0 + m_1(d_{\mathrm{sh}}^2 + r_{c1}^2) + m_2(d_{\mathrm{sh}}^2 + r_{c2}^2)$
+  \item \textbf{Gravity Loads:} $\tau_{g,2} = \frac{1}{2}m_2 l_2 g \cos(\theta_1+\theta_2)$, \\
+  $\tau_{g,1} = (\frac{1}{2}m_1 + m_2)l_1 g\cos\theta_1 + \tau_{g,2}$
+\end{itemize}
+\end{block}
+\end{column}
+\begin{column}{0.49\textwidth}
+\begin{block}{Practical Control \& Auto-Tuning}
+\scriptsize
+\begin{itemize}
+  \item \textbf{Derivative LPF:} $\dot{y}_{f,k} = \alpha\frac{y_k - y_{k-1}}{\Delta t} + (1-\alpha)\dot{y}_{f,k-1}$
+  \item \textbf{Conditional Anti-Windup:} Halts $I_k$ when saturated.
+  \item \textbf{Pole Placement:} $\omega_n = \frac{5.8}{\zeta T_s}$, $K_p = 2J\omega_n^2$, $K_d = 2\zeta\sqrt{JK_p}-b$.
+\end{itemize}
+\end{block}
+\end{column}
+\end{columns}
+
+\vspace{0.10in}
+\begin{center}
+  \includegraphics[width=0.95\textwidth]{fig_pid_gravity_ablation.pdf}
+\end{center}
+\end{frame}
+
+% ======================================================================
+% SLIDE 5: USER-DEFINED PATHS & 3D HUMANOID STUDIO
+% ======================================================================
+\begin{frame}{User-Defined Trajectory Planning \& 3D Reachy~2 Studio}{Direct In-Scene Keyframing, Smooth Profiling, and Live Camera Controls}
+
+\begin{center}
+\begin{tikzpicture}[
+  pnode/.style={draw=AccentBlue!75, fill=white, rounded corners=4pt, align=center, font=\scriptsize, minimum width=1.34in, minimum height=0.56in},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, AccentTeal}
+]
+  \node[pnode] (dae) {\textbf{Pollen Reachy~2}\\Collada \texttt{.dae} CAD};
+  \node[pnode, right=0.20in of dae] (glb) {\textbf{Binary GLB}\\(\texttt{Reachy2Arm.glb})\\5.2 MB Indexed};
+  \node[pnode, right=0.20in of glb] (web) {\textbf{Three.js WebGL}\\60 FPS Render Loop\\+ \texttt{OrbitControls}};
+  \node[pnode, right=0.20in of web] (kf) {\textbf{Raycast Keyframes}\\Click Plane Z $\to$ Python\\(\texttt{Auto-Run})};
+  \draw[arr] (dae) -- (glb);
+  \draw[arr] (glb) -- (web);
+  \draw[arr] (web) -- (kf);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.10in}
+
+\begin{block}{Strictly User-Defined Motion (Zero Canned Preset Loops)}
+\small
+\begin{itemize}
+  \item \textbf{Three Time Profiles:} \emph{Minimum-Jerk} ($10u^3 - 15u^4 + 6u^5$), \emph{Trapezoidal}, or \emph{Step}, evaluated in either \textbf{Joint-Space Waypoints} or \textbf{Straight-Line Cartesian} mode (checked at every $\Delta t$).
+  \item \textbf{Single-Pass Execution:} \texttt{Loop: Off} by default so the robot tracks $K_1 \to \dots \to K_M$ and holds cleanly at the final keyframe unless \texttt{Replay} or \texttt{Loop: On} is requested.
+\end{itemize}
+\end{block}
+
+\vspace{0.08in}
+
+\begin{exampleblock}{Interactive 3D Viewport \& Studio UI Upgrades}
+\small
+\begin{itemize}
+  \item \textbf{In-3D Keyframe Placement:} Toggle \texttt{Place in 3D}, adjust the translucent \texttt{Plane Z} height, hover for live reachability color, and click anywhere to drop numbered markers ($K_1, K_2, \dots$) or click \texttt{Capture Hand}.
+  \item \textbf{Uninterrupted Camera Modes:} Switch between \texttt{Iso}, \texttt{Front}, \texttt{Side}, \texttt{Top}, \texttt{Follow}, and \texttt{Free Orbit} at any moment while the animation is running.
+  \item \textbf{Multiple 3D Models:} \texttt{Reachy 2 Humanoid (CAD)}, \texttt{RobotExpressive.glb}, \texttt{Anatomical Arm}, and \texttt{CAD Cylinders}, all spinning cleanly around the fixed base spine.
+  \item \textbf{Side-by-Side Table \& CSV:} Editable \texttt{st.data\_editor} waypoints table with live validation status, bulk paste/upload, ghost baseline comparison, and CSV export.
+\end{itemize}
+\end{exampleblock}
+
+\vspace{0.08in}
+\begin{block}{One-Command Launcher \& Remote Sharing}
+\scriptsize
+Launched locally via \texttt{python run.py} (dependency verification + automated test check + Streamlit) and exposed remotely via \texttt{ssh -R 80:127.0.0.1:8501 nokey@localhost.run}.
+\end{block}
+\end{frame}
+
+% ======================================================================
+% SLIDE 6: EXPERIMENTAL RESULTS & VERIFICATION
+% ======================================================================
+\begin{frame}{Experimental Results \& Automated Verification}{Quantitative Benchmarks Across Tuning, Gravity, Noise, and User Paths}
+
+\begin{table}
+\centering
+\scriptsize
+\textbf{Single-Joint Step Response ($1.0\text{ rad}$ Step, $J=0.05$, $\tau_{\max}=15\text{ N}\cdot\text{m}$)} \\[0.04in]
+\begin{tabular}{@{}l c c c c c@{}}
+\toprule
+\textbf{Controller} & \textbf{OS (\%)} & \textbf{$t_r$ (s)} & \textbf{$t_s$ (s)} & \textbf{$e_{ss}$ (rad)} & \textbf{$\tau_{\mathrm{peak}}$ (N$\cdot$m)} \\
+\midrule
+Balanced (35, 4, 3.5) & 0.97 & 0.194 & 0.332 & 0.0076 & 15.00 \\
+Underdamped (45, 0, 0.4) & 53.84 & 0.054 & 0.794 & 0.0000 & 15.00 \\
+Sluggish (4, 0, 1.5) & 0.00 & 0.812 & 1.468 & 0.0003 & 4.00 \\
+Auto-Tuned (5.26, 0.16, 0.93) & 0.58 & 0.326 & 0.550 & 0.0055 & 5.26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{0.04in}
+
+\begin{columns}[T]
+\begin{column}{0.48\textwidth}
+\scriptsize
+\centering
+\textbf{3-DOF Gravity Ablation ($\theta_1$)} \\[0.04in]
+\begin{tabular}{@{}l c c@{}}
+\toprule
+\textbf{Strategy} & \textbf{$t_s$ (s)} & \textbf{$e_{ss}$ (deg)} \\
+\midrule
+PD (no FF) & $>3.0$ & 4.833 \\
+PID (no FF) & $>3.0$ & 1.518 \\
+PID + Gravity FF & \textbf{0.308} & \textbf{0.310} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.50\textwidth}
+\scriptsize
+\centering
+\textbf{3-Keyframe Path Tracking ($3.5\text{ s}$)} \\[0.04in]
+\begin{tabular}{@{}l c c@{}}
+\toprule
+\textbf{Profile} & \textbf{RMS (mm)} & \textbf{$\tau_{\mathrm{peak}}$ (N$\cdot$m)} \\
+\midrule
+Step (Unshaped) & 189.67 & 15.00 \\
+Joint Min-Jerk & 75.42 & 4.44 \\
+Cartesian Min-Jerk & \textbf{59.63} & \textbf{3.89} \\
+\bottomrule
+\end{tabular}
+\end{column}
+\end{columns}
+
+\vspace{0.10in}
+\begin{center}
+  \includegraphics[width=0.96\textwidth]{fig_noise_filtering.pdf}
+\end{center}
+
+\vspace{0.06in}
+\begin{exampleblock}{Key Takeaways \& Software Verification}
+\scriptsize
+\begin{itemize}
+  \item \textbf{83.9\% Noise Chatter Reduction:} First-order LPF ($\tau_f = 0.015\text{ s}$) cuts torque std from $11.514$ to $1.858\text{ N}\cdot\text{m}$.
+  \item \textbf{74.1\% Peak Torque Reduction:} Cartesian Minimum-Jerk drops peak torque from $15.00$ to $3.89\text{ N}\cdot\text{m}$.
+  \item \textbf{13/13 Automated Tests Pass:} Full \texttt{unittest} + Streamlit \texttt{AppTest} suite (\texttt{test\_robo\_pid.py}) verified with zero errors.
+\end{itemize}
+\end{exampleblock}
+\end{frame}
+
+\end{document}

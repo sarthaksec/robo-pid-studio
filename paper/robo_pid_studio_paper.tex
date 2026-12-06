@@ -1,0 +1,276 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+\title{Robo PID Studio: An Interactive Object-Oriented Simulator for 2-DOF and Spine-Centered 3-DOF Humanoid Arm Kinematics, Trajectory Planning, and Discrete PID Control}
+
+\author{
+\IEEEauthorblockN{Sarthak Agnihotri, Akshat Shukla, and Pritee Gupta}
+\IEEEauthorblockA{Robo PID Studio Project --- Interactive Robotics Control \& Visualization Suite}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Understanding how analytical inverse kinematics, coupled rigid-body dynamics, actuator saturation, and discrete PID feedback interact is central to robotic manipulation, yet lightweight simulators often omit realistic vertical gravity loads, sensor noise, or intuitive 3D path authoring. This paper presents \textbf{Robo PID Studio}, an extensible, object-oriented simulation and visualization platform supporting both 2-DOF planar arms and a spine-centered 3-DOF humanoid arm. The system pairs an analytical kinematic engine---featuring lateral shoulder offset compensation, shortest-angle unwrapping, mechanical joint limits, floor-clearance validation, and singularity detection---with a multi-joint rigid-body dynamics simulator incorporating configuration-dependent inertia, Lagrangian gravity torques, encoder noise, first-order derivative filtering, conditional-integration anti-windup, feedforward gravity compensation, and pole-placement auto-tuning. For visualization and user-defined motion authoring, a bidirectional Three.js WebGL viewport renders an open-source Pollen Robotics Reachy~2 humanoid CAD assembly (\texttt{Reachy2Arm.glb}) at 60~FPS with uninterrupted live camera switching and raycast 3D keyframe placement. Empirical evaluations demonstrate an 83.9\% reduction in noise-induced torque chatter via derivative filtering, elimination of $4.83^\circ$ gravity sag via feedforward compensation, and a 74.1\% reduction in peak actuator torque using minimum-jerk Cartesian profiling over unshaped step commands.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Inverse kinematics, discrete PID control, anti-windup, gravity compensation, minimum-jerk trajectory, Three.js, humanoid robotics.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Interactive simulation bridges the gap between control theory equations and physical robotic hardware. In typical introductory robotics demos, however, three simplifications distort real-world behavior: (i) vertical articulated joints are modeled without gravitational torques, masking steady-state sag and integral windup; (ii) textbook PID implementations compute derivatives directly on the discontinuous error signal without low-pass filtering, causing derivative kick and severe actuator chatter under encoder noise; and (iii) motion is restricted to fixed step targets or preprogrammed loops rather than user-authored 3D trajectories.
+
+\textbf{Robo PID Studio} addresses these limitations in a self-contained Python and WebGL engineering environment. Starting from a clean object-oriented architecture, the platform provides:
+\begin{enumerate}
+    \item \textbf{Analytical 2-DOF and 3-DOF Kinematics:} Abstract base class \texttt{RobotArm} with \texttt{Planar2DOFArm} and spine-centered \texttt{Articulated3DOFArm} (supporting lateral shoulder offset $d_{\mathrm{sh}}$, joint limits, floor-collision checks, and singularity warnings).
+    \item \textbf{Coupled Multi-Joint Dynamics \& Advanced PID:} Configuration-dependent effective inertias, Lagrangian gravity loads, derivative-on-measurement with first-order low-pass filtering, conditional-integration anti-windup, model-based gravity feedforward, and pole-placement auto-tuning.
+    \item \textbf{User-Defined Motion Planning:} Multi-keyframe trajectories using Step, 5th-order Minimum-Jerk, or Trapezoidal profiles in joint space or straight-line Cartesian space.
+    \item \textbf{60~FPS Three.js WebGL Humanoid Viewport:} Bidirectional \texttt{st.components.v2} integration rendering the Reachy~2 humanoid CAD assembly with spine-axis waist rotation, live camera mode switching during playback, and direct click-to-place 3D keyframe authoring.
+\end{enumerate}
+
+\section{System Architecture and Object-Oriented Design}
+The codebase is structured around separation of concerns across six core Python modules, backed by vendored Three.js assets and an automated unit/integration test suite (Fig.~\ref{fig:arch}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.45cm and 0.45cm,
+    box/.style={draw=black!65, rounded corners=3pt, fill=blue!5, align=center, font=\scriptsize, minimum width=2.45cm, minimum height=0.72cm},
+    ui/.style={draw=black!65, rounded corners=3pt, fill=teal!7, align=center, font=\scriptsize, minimum width=2.55cm, minimum height=0.72cm},
+    arr/.style={-{Stealth[length=2mm]}, thick, black!75}
+]
+\node[ui] (app) {\textbf{\texttt{app3dof.py}}\\Streamlit Studio UI\\\& Session State};
+\node[box, below left=0.55cm and -0.45cm of app] (traj) {\textbf{\texttt{trajectory.py}}\\User Waypoints,\\Min-Jerk / Trap.};
+\node[box, below=0.55cm of traj] (kin) {\textbf{\texttt{kinematics.py}}\\\texttt{RobotArm} ABC\\2-DOF / 3-DOF IK/FK};
+\node[box, below right=0.55cm and -0.45cm of app] (pid) {\textbf{\texttt{pid\_controller.py}}\\\texttt{ArmSimulator},\\PID + Feedforward};
+\node[ui, below=0.55cm of pid] (vis) {\textbf{\texttt{threejs\_viewer.py}}\\\& \textbf{\texttt{visuals.py}}\\WebGL + Plotly};
+
+\draw[arr] (app) -- (traj);
+\draw[arr] (traj) -- (kin);
+\draw[arr] (app) -- (pid);
+\draw[arr] (kin) -- (pid);
+\draw[arr] (pid) -- (vis);
+\draw[arr, dashed, teal!75!black] (vis.east) to[out=0, in=0, looseness=1.45] node[right, font=\tiny, align=left, xshift=1pt]{3D Keyframes\\(\texttt{v2} trigger)} (app.east);
+\end{tikzpicture}
+\caption{Modular architecture of Robo PID Studio, including bidirectional 3D keyframe feedback from the Three.js WebGL component back to the Python planner.}
+\label{fig:arch}
+\end{figure}
+
+Table~\ref{tab:modules} summarizes the responsibilities and primary abstractions of every module in the project.
+
+\begin{table}[t]
+\centering
+\caption{Project Module and Class Overview}
+\label{tab:modules}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\ttfamily}l >{\raggedright\arraybackslash}p{4.7cm}@{}}
+\toprule
+\textrm{\textbf{File}} & \textbf{Core Responsibilities \& Abstractions} \\
+\midrule
+kinematics.py & \texttt{RobotArm} (ABC), \texttt{Planar2DOFArm}, \texttt{Articulated3DOFArm}, \texttt{JointLimit}, \texttt{KinematicsCheck}, angle wrapping. \\
+pid\_controller.py & \texttt{Controller} (ABC), \texttt{PIDController}, \texttt{FeedforwardPIDController}, \texttt{ArmSimulator}, \texttt{auto\_tune\_pid}, \texttt{step\_metrics}. \\
+trajectory.py & \texttt{TrajectoryGenerator}, \texttt{TrajectoryPlan}, \texttt{validate\_waypoints}, CSV parser, time-scaling profiles. \\
+threejs\_viewer.py & Bidirectional \texttt{st.components.v2} Three.js viewer, Reachy~2 GLB loader, raycast 3D keyframing, live cameras. \\
+visuals.py & Plotly 2D arm animation, multi-joint angle/torque responses, and PID term breakdown figures. \\
+app3dof.py & Unified icon-free Streamlit studio orchestrating controls, simulation, baseline comparison, and CSV export. \\
+run.py / run.ps1 & Dependency check, test runner, and Streamlit server launcher. \\
+test\_robo\_pid.py & 13-test \texttt{unittest} + Streamlit \texttt{AppTest} suite. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Kinematic Modeling and Workspace Constraints}
+\subsection{2-DOF Planar Arm}
+For a 2-link planar manipulator of link lengths $(l_1, l_2)$ and joint angles $(\theta_1, \theta_2)$, forward kinematics (FK) places the elbow and end-effector at:
+\begin{equation}
+\begin{aligned}
+x_1 &= l_1 \cos\theta_1, & y_1 &= l_1 \sin\theta_1, \\
+x_2 &= x_1 + l_2 \cos(\theta_1 + \theta_2), & y_2 &= y_1 + l_2 \sin(\theta_1 + \theta_2).
+\end{aligned}
+\end{equation}
+Reachability requires $r = \sqrt{x^2 + y^2} \in [|l_1 - l_2|,\, l_1 + l_2]$. Inverse kinematics (IK) computes $\theta_2 = \operatorname{atan2}(\pm\sqrt{1-\cos^2\theta_2},\, \cos\theta_2)$ via the law of cosines, where the sign selects the elbow configuration, followed by $\theta_1 = \operatorname{atan2}(y, x) - \operatorname{atan2}(l_2 \sin\theta_2,\, l_1 + l_2 \cos\theta_2)$.
+
+\subsection{Spine-Centered 3-DOF Humanoid Arm}
+In a realistic upper-body humanoid such as Reachy~2, the vertical waist/spine axis sits fixed at the origin $(0, 0)$ while the right shoulder is offset laterally by $d_{\mathrm{sh}} > 0$ along the torso's right vector (Fig.~\ref{fig:kin}a). Under waist yaw $\theta_0$, the right shoulder pivot in world coordinates is:
+\begin{equation}
+\mathbf{p}_{\mathrm{sh}}(\theta_0) = \begin{bmatrix} d_{\mathrm{sh}}\sin\theta_0 \\ -d_{\mathrm{sh}}\cos\theta_0 \\ h_0 \end{bmatrix},
+\end{equation}
+where $h_0$ is the shoulder elevation height above the floor ($z = 0$). Extending link~1 at elevation $\theta_1$ and link~2 at relative pitch $\theta_2$ yields the elbow and end-effector positions:
+\begin{equation}
+\begin{aligned}
+x_k &= d_{\mathrm{sh}}\sin\theta_0 + r_k\cos\theta_0, \\
+y_k &= -d_{\mathrm{sh}}\cos\theta_0 + r_k\sin\theta_0, \qquad k \in \{1, 2\},
+\end{aligned}
+\end{equation}
+with $r_1 = l_1\cos\theta_1$, $z_1 = h_0 + l_1\sin\theta_1$, $r_2 = r_1 + l_2\cos(\theta_1+\theta_2)$, and $z_2 = z_1 + l_2\sin(\theta_1+\theta_2)$.
+
+Because the lateral offset vector and radial arm vector are orthogonal, horizontal distance satisfies $r_{xy}^2 = x^2 + y^2 = r_2^2 + d_{\mathrm{sh}}^2$. Thus, a target $(x, y, z)$ is reachable if and only if $r_{xy} \ge d_{\mathrm{sh}}$ (outside the torso cylinder) and the effective shoulder-to-target distance $d = \sqrt{(r_{xy}^2 - d_{\mathrm{sh}}^2) + (z - h_0)^2}$ lies in $[|l_1 - l_2|,\, l_1 + l_2]$. Defining $r_{\mathrm{arm}} = \sqrt{r_{xy}^2 - d_{\mathrm{sh}}^2}$, the exact analytical IK solution is:
+\begin{equation}
+\theta_0 = \operatorname{atan2}(y, x) + \operatorname{atan2}(d_{\mathrm{sh}}, r_{\mathrm{arm}}),
+\end{equation}
+with $(\theta_1, \theta_2)$ solved identically to the planar 2-link problem in the $(r_{\mathrm{arm}}, z - h_0)$ vertical plane.
+
+\subsection{Angle Unwrapping, Limits, and Singularity Checks}
+When transitioning across the $\pm\pi$ yaw discontinuity, naive $\operatorname{atan2}$ values can cause an unnecessary $\approx 360^\circ$ spin. \texttt{shortest\_angular\_target} computes $q_{\mathrm{tgt}} = q_{\mathrm{cur}} + \operatorname{wrap}(q_{\mathrm{raw}} - q_{\mathrm{cur}})$ and falls back to $q_{\mathrm{raw}}$ if unwrapping would cross a bounded joint's mechanical stop ($q_j \notin [q_{j,\min}, q_{j,\max}]$). Each candidate configuration is further checked for floor clearance ($z_1 \ge 0$ and $z_2 \ge 0$) and near-singularities ($r_{\mathrm{arm}} < 0.04\text{ m}$ or $|\sin\theta_2| < 0.06$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_kinematics_workspace.pdf}
+\caption{(a) Spine-centered 3-DOF workspace showing the torso keep-out zone ($r < d_{\mathrm{sh}}$), lateral shoulder offset $d_{\mathrm{sh}} = 0.20\text{ m}$, and arm reaching $K_1$. (b) Multi-keyframe tracking comparing Step, Joint-Space Minimum-Jerk, and Straight-Line Cartesian interpolation.}
+\label{fig:kin}
+\end{figure}
+
+\section{Coupled Dynamics and Discrete PID Control}
+\subsection{Multi-Joint Rigid-Body Dynamics}
+Each joint $j$ evolves under semi-implicit Euler integration ($\Delta t = 0.002\text{ s}$):
+\begin{equation}
+J_{\mathrm{eff}, j}(\mathbf{q})\,\ddot{q}_j = \tau_j + \tau_{\mathrm{dist}} - \tau_{g, j}(\mathbf{q}) - b_j \dot{q}_j,
+\end{equation}
+where $\tau_j \in [-\tau_{\max,j}, \tau_{\max,j}]$ is the saturated motor torque, $b_j$ is viscous damping, and $\tau_{\mathrm{dist}}$ is an optional constant external disturbance. For the 3-DOF arm with link masses $(m_1, m_2)$ and centers of mass at mid-link, the configuration-dependent effective inertias and Lagrangian gravity torques are:
+\begin{align}
+J_{\mathrm{eff}, 0} &= J_0 + m_1(d_{\mathrm{sh}}^2 + r_{c1}^2) + m_2(d_{\mathrm{sh}}^2 + r_{c2}^2), \\
+J_{\mathrm{eff}, 1} &= J_1 + \tfrac{1}{3}m_1 l_1^2 + m_2\left(l_1^2 + \tfrac{1}{3}l_2^2 + l_1 l_2\cos\theta_2\right), \\
+\tau_{g, 2} &= \tfrac{1}{2}m_2 l_2 g \cos(\theta_1 + \theta_2), \\
+\tau_{g, 1} &= \left(\tfrac{1}{2}m_1 l_1 + m_2 l_1\right)g\cos\theta_1 + \tau_{g, 2},
+\end{align}
+with $r_{c1} = \tfrac{1}{2}l_1\cos\theta_1$, $r_{c2} = l_1\cos\theta_1 + \tfrac{1}{2}l_2\cos(\theta_1 + \theta_2)$, and $\tau_{g,0} = 0$.
+
+\subsection{Practical Discrete PID, Anti-Windup, and Feedforward}
+To eliminate derivative kick on setpoint jumps, \texttt{PIDController} differentiates the measured angle $y_k = q_k + \eta_k$ ($\eta_k \sim \mathcal{N}(0, \sigma^2)$) rather than the error $e_k = q_{\mathrm{ref},k} - y_k$, and applies a first-order low-pass filter with time constant $\tau_f$:
+\begin{equation}
+\dot{y}_{f, k} = \alpha\,\frac{y_k - y_{k-1}}{\Delta t} + (1 - \alpha)\,\dot{y}_{f, k-1}, \qquad \alpha = \frac{\Delta t}{\tau_f + \Delta t}.
+\end{equation}
+The control law combines $P$, $I$, $D$, and optional gravity feedforward $\tau_{\mathrm{ff}} = \hat{\tau}_{g,j}(\mathbf{q})$:
+\begin{equation}
+\begin{aligned}
+u_k &= K_p e_k + K_i I_k - K_d \dot{y}_{f, k} + \tau_{\mathrm{ff}}, \\
+\tau_k &= \operatorname{clip}(u_k, -\tau_{\max}, \tau_{\max}).
+\end{aligned}
+\end{equation}
+Conditional integration anti-windup freezes the integrator $I_k$ whenever the actuator saturates ($\tau_k \neq u_k$) and $e_k u_k > 0$, preventing overshoot caused by integral accumulation during torque-limited slews (Fig.~\ref{fig:pid_grav}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_pid_gravity_ablation.pdf}
+\caption{(a) Shoulder pitch $\theta_1(t)$ response under gravity ($g = 9.81\text{ m/s}^2$, $m_1 = 0.5\text{ kg}$, $m_2 = 0.3\text{ kg}$), showing steady-state sag without gravity compensation vs. rapid settling with feedforward. (b) Individual $P$, $I$, $D$, and gravity feedforward torque terms.}
+\label{fig:pid_grav}
+\end{figure}
+
+\subsection{Pole-Placement Auto-Tuning}
+Given joint inertia $J$, damping $b$, desired settling time $T_s$, and damping ratio $\zeta$, \texttt{auto\_tune\_pid} places closed-loop poles at natural frequency $\omega_n = 5.8 / (\zeta T_s)$ via:
+\begin{equation}
+\begin{aligned}
+K_p &= 2 J \omega_n^2, \qquad K_i = \frac{0.025 K_p}{T_s}, \\
+K_d &= \max\!\left(0,\, 2\zeta\sqrt{J K_p} - b\right).
+\end{aligned}
+\end{equation}
+
+\section{User-Defined Trajectories and 3D Keyframe Studio}
+Rather than relying on fixed preset loops, \texttt{TrajectoryGenerator} strictly plans paths over user-defined Cartesian waypoints $\{K_1, \dots, K_M\}$. Smooth time parameterization $s(u) \in [0, 1]$ supports 5th-order Minimum-Jerk ($10u^3 - 15u^4 + 6u^5$) and symmetric Trapezoidal velocity profiles, applied either piecewise in joint space or along a continuous Cartesian polyline checked at every timestep.
+
+To make 3D authoring immediate, \texttt{threejs\_viewer.py} embeds a 60~FPS Three.js WebGL scene via \texttt{st.components.v2.component}:
+\begin{itemize}
+    \item \textbf{Prebuilt Humanoid CAD Model:} Official Pollen Robotics Reachy~2 Collada meshes (\texttt{torso\_visual}, \texttt{head\_visual}, antennas, \texttt{upper\_arm\_visual}, \texttt{forearm\_visual}, and 2-finger \texttt{pincette} gripper) were parsed, color-materialized, vertex-deduplicated, and packed into \texttt{assets/Reachy2Arm.glb} (5.2~MB), with alternative \texttt{RobotExpressive.glb}, sculpted \texttt{Anatomical Arm}, and \texttt{CAD Cylinders} selectable at runtime.
+    \item \textbf{In-3D Raycast Keyframing:} Users toggle \texttt{Place in 3D}, adjust the horizontal \texttt{Plane Z} slider, and click directly in the 3D scene (or click \texttt{Capture Hand}) to drop numbered markers $K_1, K_2, \dots$ with live reachability feedback. With \texttt{Auto-Run} enabled, clicking immediately invokes \texttt{setTriggerValue} to re-simulate the robot, and with \texttt{Loop: Off} by default, the arm executes the path once and holds at the final keyframe.
+    \item \textbf{Uninterrupted Live Cameras:} Because \texttt{OrbitControls} runs inside the continuous WebGL \texttt{requestAnimationFrame} loop, camera modes (\texttt{Iso}, \texttt{Front}, \texttt{Side}, \texttt{Top}, \texttt{Follow}, \texttt{Free}) can be switched or orbited smoothly while the animation plays.
+\end{itemize}
+
+\section{Experimental Evaluation and Verification}
+All experiments were executed directly against the codebase's simulator ($\Delta t = 0.002\text{ s}$, $l_1 = 0.5\text{ m}$, $l_2 = 0.4\text{ m}$).
+
+\subsection{Controller Presets and Auto-Tuning}
+Table~\ref{tab:presets} reports step-response metrics on an isolated joint ($J = 0.05\text{ kg}\cdot\text{m}^2$, $b = 0.1\text{ N}\cdot\text{m}\cdot\text{s/rad}$, $\tau_{\max} = 15\text{ N}\cdot\text{m}$, target $= 1.0\text{ rad}$). The \texttt{Balanced} gains achieve $0.97\%$ overshoot and $0.332\text{ s}$ settling time, while \texttt{Auto-Tuned} ($T_s = 0.8\text{ s}, \zeta = 1.0$) achieves $0.58\%$ overshoot with one-third the peak torque ($5.26\text{ N}\cdot\text{m}$).
+
+\begin{table}[t]
+\centering
+\caption{Single-Joint Step Response Comparison ($1.0\text{ rad}$ Step)}
+\label{tab:presets}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l c c c c c@{}}
+\toprule
+\textbf{Controller} & \textbf{OS (\%)} & \textbf{$t_r$ (s)} & \textbf{$t_s$ (s)} & \textbf{$e_{ss}$ (rad)} & \textbf{$\tau_{\mathrm{peak}}$ (N$\cdot$m)} \\
+\midrule
+Balanced (35, 4, 3.5) & 0.97 & 0.194 & 0.332 & 0.0076 & 15.00 \\
+Underdamped (45, 0, 0.4) & 53.84 & 0.054 & 0.794 & 0.0000 & 15.00 \\
+Sluggish (4, 0, 1.5) & 0.00 & 0.812 & 1.468 & 0.0003 & 4.00 \\
+Heavy $K_i$ (20, 45, 1) & 23.47 & 0.080 & 0.708 & 0.0001 & 15.00 \\
+Auto-Tuned (5.26, 0.16, 0.93) & 0.58 & 0.326 & 0.550 & 0.0055 & 5.26 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Gravity Sag and Derivative Noise Filtering}
+In the 3-DOF gravity ablation (Table~\ref{tab:gravity}, Fig.~\ref{fig:pid_grav}), pure PD control without gravity compensation sags by $4.833^\circ$ at $t = 3.0\text{ s}$, and PID without feedforward still lags by $1.518^\circ$ while integrating the load. Adding model-based feedforward reduces steady-state error to $0.310^\circ$ and settles in $0.308\text{ s}$. Under $\sigma = 0.4^\circ$ Gaussian encoder noise (Fig.~\ref{fig:noise}), enabling the derivative low-pass filter ($\tau_f = 0.015\text{ s}$) cuts steady-state shoulder torque standard deviation from $11.514\text{ N}\cdot\text{m}$ down to $1.858\text{ N}\cdot\text{m}$ (an \textbf{83.9\% reduction}).
+
+\begin{table}[t]
+\centering
+\caption{3-DOF Shoulder Pitch ($\theta_1$) Gravity Ablation ($g=9.81\text{ m/s}^2$)}
+\label{tab:gravity}
+\scriptsize
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+\textbf{Strategy} & \textbf{OS (\%)} & \textbf{$t_r$ (s)} & \textbf{$t_s$ (s)} & \textbf{$e_{ss}$ (deg)} \\
+\midrule
+PD only (no gravity comp) & 0.00 & 0.222 & $>3.0$ & 4.833 \\
+PID (no gravity comp) & 0.00 & 0.214 & $>3.0$ & 1.518 \\
+PID + Gravity Feedforward & 1.03 & 0.186 & 0.308 & 0.310 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_noise_filtering.pdf}
+\caption{Comparison of unfiltered ($\tau_f = 0\text{ s}$) vs. low-pass filtered ($\tau_f = 0.015\text{ s}$) derivative action on shoulder torque under $0.4^\circ$ encoder noise.}
+\label{fig:noise}
+\end{figure}
+
+\subsection{Multi-Keyframe Trajectory Profiling \& Verification}
+Tracking three user keyframes ($K_1 = (0.45, 0.25, 0.50)$, $K_2 = (0.40, -0.30, 0.55)$, $K_3 = (0.25, 0.42, 0.48)\text{ m}$) over $3.5\text{ s}$ (Table~\ref{tab:paths}, Fig.~\ref{fig:kin}b) demonstrates that Minimum-Jerk profiling lowers RMS tracking error from $189.67\text{ mm}$ to $75.42\text{ mm}$ (joint-space) and $59.63\text{ mm}$ (Cartesian straight-line), while reducing peak torque from saturated $15.00\text{ N}\cdot\text{m}$ to $3.89\text{ N}\cdot\text{m}$ ($-74.1\%$). Automated verification via \texttt{test\_robo\_pid.py} exercises all 13 unit and headless Streamlit \texttt{AppTest} integration checks, passing with zero errors.
+
+\begin{table}[t]
+\centering
+\caption{3-Keyframe User Path Tracking Performance ($3.5\text{ s}$)}
+\label{tab:paths}
+\scriptsize
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Profile} & \textbf{Final Err (mm)} & \textbf{RMS Err (mm)} & \textbf{$\tau_{\mathrm{peak}}$ (N$\cdot$m)} \\
+\midrule
+Step (Unshaped) & 4.99 & 189.67 & 15.00 \\
+Joint-Space Min-Jerk & 9.92 & 75.42 & 4.44 \\
+Cartesian Min-Jerk & 8.82 & 59.63 & 3.89 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}
+Robo PID Studio transforms a basic planar script into a modular, physically grounded robotics testbed. By unifying analytical spine-centered kinematics, coupled rigid-body dynamics, anti-windup and filtered PID control, user-authored trajectories, and a 60~FPS Three.js Reachy~2 humanoid CAD viewport with in-scene keyframing, the platform serves both as an intuitive educational demonstrator and a clean object-oriented reference architecture.
+
+\begin{thebibliography}{9}
+\bibitem{astrom2006} K.~J. \r{A}str\"om and T. H\"agglund, \emph{Advanced PID Control}. Research Triangle Park, NC, USA: ISA, 2006.
+\bibitem{craig2005} J.~J. Craig, \emph{Introduction to Robotics: Mechanics and Control}, 3rd ed. Upper Saddle River, NJ, USA: Pearson Prentice Hall, 2005.
+\bibitem{siciliano2009} B. Siciliano, L. Sciavicco, L. Villani, and G. Oriolo, \emph{Robotics: Modelling, Planning and Control}. London, U.K.: Springer, 2009.
+\bibitem{flash1985} T. Flash and N. Hogan, ``The coordination of arm movements: An experimentally confirmed mathematical model,'' \emph{J. Neurosci.}, vol.~5, no.~7, pp.~1688--1703, 1985.
+\bibitem{reachy2} Pollen Robotics, ``Reachy 2 Open-Source Humanoid Robot Description (\texttt{reachy2\_core}),'' GitHub Repository, 2024. [Online]. Available: \url{https://github.com/pollen-robotics/reachy2_core}
+\bibitem{threejs} R. Cabello et al., ``Three.js: JavaScript 3D Library,'' GitHub Repository. [Online]. Available: \url{https://github.com/mrdoob/three.js}
+\end{thebibliography}
+
+\end{document}
